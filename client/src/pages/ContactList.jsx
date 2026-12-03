@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import SearchBar from '../components/SearchBar';
-import ContactRow from '../components/ContactRow';
+import PageHeader from '../components/PageHeader';
+import ContactTable from '../components/ContactTable';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
-import { PlusIcon } from '../components/Icons';
+import { useAuth } from '../context/AuthContext';
+import {
+  ChevronLeftIcon, ChevronRightIcon, ClockIcon, MailIcon, PlusIcon, SearchIcon, UsersIcon, XIcon,
+} from '../components/Icons';
 import { getContacts, deleteContact, parseError } from '../api/contacts';
 
-const ALPHABET = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
+const PAGE_SIZE = 10;
+const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 const letterOf = (name) => {
   const ch = name.trim().charAt(0).toUpperCase();
@@ -15,13 +20,16 @@ const letterOf = (name) => {
 };
 
 export default function ContactList() {
+  const { user } = useAuth();
+  const toast = useToast();
   const [contacts, setContacts] = useState([]);
   const [search, setSearch] = useState('');
+  const [letter, setLetter] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const toast = useToast();
 
   // Fetch contacts; wait 300 ms after the user stops typing before searching
   useEffect(() => {
@@ -39,27 +47,31 @@ export default function ContactList() {
         if (!cancelled) setLoading(false);
       }
     }, search ? 300 : 0);
-
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [search]);
 
-  // Group contacts under their first letter
-  const groups = useMemo(() => {
-    const map = {};
-    contacts.forEach((c) => {
-      const l = letterOf(c.name);
-      (map[l] ||= []).push(c);
-    });
-    return ALPHABET.filter((l) => map[l]).map((l) => ({ letter: l, items: map[l] }));
+  // Go back to page 1 whenever the filters change
+  useEffect(() => setPage(1), [search, letter]);
+
+  const stats = useMemo(() => {
+    const now = Date.now();
+    return {
+      total: contacts.length,
+      withEmail: contacts.filter((c) => c.email).length,
+      thisWeek: contacts.filter((c) => now - new Date(c.createdAt).getTime() < WEEK).length,
+    };
   }, [contacts]);
 
-  const present = new Set(groups.map((g) => g.letter));
-
-  const jumpTo = (letter) =>
-    document.getElementById(`letter-${letter}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const present = useMemo(() => new Set(contacts.map((c) => letterOf(c.name))), [contacts]);
+  const filtered = letter ? contacts.filter((c) => letterOf(c.name) === letter) : contacts;
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const from = filtered.length ? (current - 1) * PAGE_SIZE + 1 : 0;
+  const to = Math.min(current * PAGE_SIZE, filtered.length);
 
   const confirmDelete = async () => {
     setDeleting(true);
@@ -74,78 +86,114 @@ export default function ContactList() {
       setDeleting(false);
     }
   };
-
   const cancelDelete = useCallback(() => setToDelete(null), []);
 
+  const isFiltering = search.trim() || letter;
+
   return (
-    <section>
-      <div className="list-head">
-        <div>
-          <h1 className="display">Contacts</h1>
-          {!loading && !error && (
-            <p className="muted">
-              {search
-                ? `${contacts.length} ${contacts.length === 1 ? 'match' : 'matches'} for “${search.trim()}”`
-                : `${contacts.length} ${contacts.length === 1 ? 'person' : 'people'} saved`}
-            </p>
-          )}
-        </div>
-        <SearchBar value={search} onChange={setSearch} />
-      </div>
+    <>
+      <PageHeader
+        title="My contacts"
+        subtitle={`Welcome back, ${user.name.split(' ')[0]}. These contacts are private to your account.`}
+        actions={
+          <Link to="/contacts/new" className="btn btn-primary">
+            <PlusIcon size={18} /> Add contact
+          </Link>
+        }
+      />
+
+      {!search.trim() && (
+        <section className="stats" aria-label="Summary">
+          <div className="stat">
+            <span className="stat-icon stat-blue"><UsersIcon size={20} /></span>
+            <div><p className="stat-label">Total contacts</p><p className="stat-value">{loading ? '–' : stats.total}</p></div>
+          </div>
+          <div className="stat">
+            <span className="stat-icon stat-green"><MailIcon size={20} /></span>
+            <div><p className="stat-label">With email</p><p className="stat-value">{loading ? '–' : stats.withEmail}</p></div>
+          </div>
+          <div className="stat">
+            <span className="stat-icon stat-amber"><ClockIcon size={20} /></span>
+            <div><p className="stat-label">Added this week</p><p className="stat-value">{loading ? '–' : stats.thisWeek}</p></div>
+          </div>
+        </section>
+      )}
 
       {error && <p className="alert">{error}</p>}
 
-      {loading ? (
-        <ul className="book skeleton" aria-hidden="true">
-          {[0, 1, 2, 3].map((i) => <li key={i} className="row"><span className="sk-avatar" /><span className="sk-line" /></li>)}
-        </ul>
-      ) : contacts.length === 0 && !error ? (
-        <div className="empty">
-          {search ? (
-            <>
-              <h2>No one called “{search.trim()}”</h2>
-              <p>Check the spelling, or add them as a new contact.</p>
-              <button className="btn" onClick={() => setSearch('')}>Clear search</button>
-            </>
-          ) : (
-            <>
-              <h2>Your contact book is empty</h2>
-              <p>Add the first person you want to keep in touch with.</p>
-              <Link to="/contacts/new" className="btn btn-primary"><PlusIcon size={18} /> Add contact</Link>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className="book-layout">
-          <nav className="az-rail" aria-label="Jump to letter">
-            {ALPHABET.map((l) => (
-              <button key={l} onClick={() => jumpTo(l)} disabled={!present.has(l)}>
+      <section className="panel">
+        <div className="toolbar">
+          <div className="search">
+            <SearchIcon size={18} className="search-icon" />
+            <input
+              type="search"
+              placeholder="Search contacts by name"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search contacts by name"
+            />
+            {search && (
+              <button type="button" className="search-clear" onClick={() => setSearch('')} aria-label="Clear search">
+                <XIcon size={14} />
+              </button>
+            )}
+          </div>
+          <div className="letters" role="group" aria-label="Filter by first letter">
+            <button className={!letter ? 'active' : ''} onClick={() => setLetter('')}>All</button>
+            {LETTERS.map((l) => (
+              <button
+                key={l}
+                className={letter === l ? 'active' : ''}
+                disabled={!present.has(l)}
+                onClick={() => setLetter(letter === l ? '' : l)}
+              >
                 {l}
               </button>
             ))}
-          </nav>
-          <div className="book">
-            {groups.map(({ letter, items }) => (
-              <section key={letter} id={`letter-${letter}`} className="letter-group">
-                <h2 className="letter">{letter}</h2>
-                <ul className="rows">
-                  {items.map((c) => (
-                    <ContactRow key={c._id} contact={c} query={search.trim()} onDelete={setToDelete} />
-                  ))}
-                </ul>
-              </section>
-            ))}
           </div>
         </div>
-      )}
 
-      <ConfirmDialog
-        open={!!toDelete}
-        name={toDelete?.name}
-        busy={deleting}
-        onConfirm={confirmDelete}
-        onCancel={cancelDelete}
-      />
-    </section>
+        {loading ? (
+          <div className="table-skeleton" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((i) => <div key={i} className="sk-row"><span className="sk-avatar" /><span className="sk-line" /></div>)}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="empty">
+            {isFiltering ? (
+              <>
+                <h2>No matching contacts</h2>
+                <p>Nothing matches {search.trim() ? `“${search.trim()}”` : `the letter ${letter}`}. Try another search.</p>
+                <button className="btn" onClick={() => { setSearch(''); setLetter(''); }}>Clear filters</button>
+              </>
+            ) : (
+              <>
+                <span className="empty-icon"><UsersIcon size={26} /></span>
+                <h2>Your contact book is empty</h2>
+                <p>Add the first person you want to keep in touch with.</p>
+                <Link to="/contacts/new" className="btn btn-primary"><PlusIcon size={18} /> Add contact</Link>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <ContactTable contacts={visible} query={search.trim()} onDelete={setToDelete} />
+            <footer className="pager">
+              <span className="cell-muted">Showing {from}–{to} of {filtered.length}</span>
+              <div className="pager-buttons">
+                <button className="btn btn-sm" onClick={() => setPage(current - 1)} disabled={current === 1}>
+                  <ChevronLeftIcon size={16} /> Previous
+                </button>
+                <span className="pager-count">Page {current} of {pages}</span>
+                <button className="btn btn-sm" onClick={() => setPage(current + 1)} disabled={current === pages}>
+                  Next <ChevronRightIcon size={16} />
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+
+      <ConfirmDialog open={!!toDelete} name={toDelete?.name} busy={deleting} onConfirm={confirmDelete} onCancel={cancelDelete} />
+    </>
   );
 }

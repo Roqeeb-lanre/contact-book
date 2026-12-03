@@ -1,25 +1,47 @@
 import { Routes, Route } from 'react-router-dom';
-import Navbar from './components/Navbar';
 import { ToastProvider } from './components/Toast';
+import { AuthProvider } from './context/AuthContext';
+import { GuestRoute, ProtectedRoute } from './components/RouteGuards';
+import SiteLayout, { PageContainer } from './components/SiteLayout';
+import Home from './pages/Home';
 import ContactList from './pages/ContactList';
 import ContactDetails from './pages/ContactDetails';
 import AddContact from './pages/AddContact';
 import EditContact from './pages/EditContact';
+import Login from './pages/Login';
+import Register from './pages/Register';
 import NotFound from './pages/NotFound';
 
 export default function App() {
   return (
     <ToastProvider>
-      <Navbar />
-      <main className="container page">
+      <AuthProvider>
         <Routes>
-          <Route path="/" element={<ContactList />} />
-          <Route path="/contacts/new" element={<AddContact />} />
-          <Route path="/contacts/:id" element={<ContactDetails />} />
-          <Route path="/contacts/:id/edit" element={<EditContact />} />
-          <Route path="*" element={<NotFound />} />
+          {/* Every page shares the website header and footer */}
+          <Route element={<SiteLayout />}>
+            {/* Public home page */}
+            <Route path="/" element={<Home />} />
+
+            {/* Only for visitors who are NOT logged in */}
+            <Route element={<GuestRoute />}>
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+            </Route>
+
+            {/* Only for logged-in users: their own contacts */}
+            <Route element={<ProtectedRoute />}>
+              <Route element={<PageContainer />}>
+                <Route path="/contacts" element={<ContactList />} />
+                <Route path="/contacts/new" element={<AddContact />} />
+                <Route path="/contacts/:id" element={<ContactDetails />} />
+                <Route path="/contacts/:id/edit" element={<EditContact />} />
+              </Route>
+            </Route>
+
+            <Route path="*" element={<NotFound />} />
+          </Route>
         </Routes>
-      </main>
+      </AuthProvider>
     </ToastProvider>
   );
 }

@@ -14,7 +14,7 @@ const contactRules = [
     .optional({ values: 'falsy' })
     .trim()
     .isEmail().withMessage('Please enter a valid email address')
-    .normalizeEmail(),
+    .normalizeEmail({ gmail_remove_dots: false }),
 ];
 
 // Stops the request with a 400 if any rule failed
@@ -29,4 +29,4 @@ const handleValidation = (req, res, next) => {
   next();
 };
 
-module.exports = { validateContact: [...contactRules, handleValidation] };
+module.exports = { validateContact: [...contactRules, handleValidation], handleValidation };

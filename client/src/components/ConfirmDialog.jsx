@@ -23,7 +23,7 @@ export default function ConfirmDialog({ open, name, onConfirm, onCancel, busy })
         aria-labelledby="dialog-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="dialog-icon"><TrashIcon size={22} /></div>
+        <div className="dialog-icon"><TrashIcon size={20} /></div>
         <h2 id="dialog-title">Delete {name}?</h2>
         <p>Their phone number and email will be removed from your contact book. This can't be undone.</p>
         <div className="dialog-actions">

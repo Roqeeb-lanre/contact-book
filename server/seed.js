@@ -1,10 +1,13 @@
-// Adds 50 Nigerian test contacts to the database.
-// Usage:  npm run seed          -> adds any test contacts that aren't already saved
-//         npm run seed:remove   -> removes only these test contacts
-// Your own contacts are never touched. Emails use example.com, so none are real.
+// Adds 50 Nigerian test contacts to ONE user's account.
+// Usage:  npm run seed -- you@example.com          -> adds the test contacts to that user
+//         npm run seed:remove -- you@example.com   -> removes only those test contacts
+// Sign up in the app first, then use the same email here.
+// It also moves any old contacts saved before accounts existed into that user's list.
+// Test contact emails use example.com, so none are real.
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Contact = require('./models/Contact');
+const User = require('./models/User');
 
 const people = [
   ['Adebayo Ogunleye', '+234 803 412 7765'],
@@ -71,17 +74,32 @@ const contacts = people.map(([name, phone], i) => ({
 
 const run = async () => {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is missing from server/.env');
+  const email = process.argv.slice(2).find((a) => a.includes('@'));
+  if (!email) throw new Error('Add your account email, e.g.  npm run seed -- you@example.com');
+
   await mongoose.connect(process.env.MONGO_URI);
+  const user = await User.findOne({ email: email.toLowerCase().trim() });
+  if (!user) throw new Error(`No account found for ${email}. Sign up in the app first.`);
+
   const names = contacts.map((c) => c.name);
 
   if (process.argv.includes('--remove')) {
-    const { deletedCount } = await Contact.deleteMany({ name: { $in: names } });
-    console.log(`Removed ${deletedCount} test contacts.`);
+    const { deletedCount } = await Contact.deleteMany({ owner: user._id, name: { $in: names } });
+    console.log(`Removed ${deletedCount} test contacts from ${user.email}.`);
   } else {
-    const existing = new Set((await Contact.find({ name: { $in: names } }, 'name')).map((c) => c.name));
-    const toAdd = contacts.filter((c) => !existing.has(c.name));
+    // Contacts saved before user accounts existed have no owner: give them to this user
+    const { modifiedCount } = await Contact.updateMany(
+      { owner: { $exists: false } },
+      { $set: { owner: user._id } }
+    );
+    if (modifiedCount) console.log(`Moved ${modifiedCount} older contacts into ${user.email}'s list.`);
+
+    const existing = new Set(
+      (await Contact.find({ owner: user._id, name: { $in: names } }, 'name')).map((c) => c.name)
+    );
+    const toAdd = contacts.filter((c) => !existing.has(c.name)).map((c) => ({ ...c, owner: user._id }));
     if (toAdd.length) await Contact.insertMany(toAdd);
-    console.log(`Added ${toAdd.length} test contacts (${existing.size} were already saved).`);
+    console.log(`Added ${toAdd.length} test contacts to ${user.email} (${existing.size} were already there).`);
   }
 
   await mongoose.disconnect();

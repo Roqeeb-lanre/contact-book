@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Avatar from './Avatar';
+import TextField from './TextField';
 import { MailIcon, PhoneIcon, UserIcon } from './Icons';
 
 const PHONE_RE = /^\+?[0-9\s\-()]{7,20}$/;
@@ -24,7 +25,6 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-
   const allErrors = { ...serverErrors, ...errors };
 
   const handleChange = (e) => {
@@ -38,61 +38,54 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
     const found = validate(values);
     setErrors(found);
     if (Object.keys(found).length) return;
-
     setSubmitting(true);
     try {
-      await onSubmit({
-        name: values.name.trim(),
-        phone: values.phone.trim(),
-        email: values.email.trim(),
-      });
+      await onSubmit({ name: values.name.trim(), phone: values.phone.trim(), email: values.email.trim() });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const field = (name, label, Icon, type, placeholder, hint) => (
-    <div className={`field ${allErrors[name] ? 'has-error' : ''}`}>
-      <label htmlFor={name}>
-        {label} {hint && <span className="hint">{hint}</span>}
-      </label>
-      <div className="input-wrap">
-        <Icon size={18} className="input-icon" />
-        <input
-          id={name}
-          name={name}
-          type={type}
-          placeholder={placeholder}
-          value={values[name]}
-          onChange={handleChange}
-          aria-invalid={!!allErrors[name]}
-          autoComplete="off"
-        />
-      </div>
-      {allErrors[name] && <p className="error-text">{allErrors[name]}</p>}
-    </div>
-  );
-
   return (
-    <form className="form-card" onSubmit={handleSubmit} noValidate>
-      <div className="form-preview">
-        <Avatar name={values.name || '?'} size="lg" />
-        <div>
-          <p className="preview-name">{values.name.trim() || 'New contact'}</p>
-          <p className="preview-sub">{values.phone.trim() || 'No phone number yet'}</p>
+    <form className="form-layout" onSubmit={handleSubmit} noValidate>
+      <section className="panel form-panel">
+        <div className="form-section">
+          <div className="form-section-text">
+            <h3 className="panel-title">Personal details</h3>
+            <p className="cell-muted">The name shown in your contact list.</p>
+          </div>
+          <div className="form-fields">
+            <TextField id="name" label="Full name" icon={UserIcon} placeholder="Ada Lovelace"
+              value={values.name} onChange={handleChange} error={allErrors.name} autoComplete="off" />
+          </div>
         </div>
-      </div>
-      <div className="form-body">
-        {field('name', 'Full name', UserIcon, 'text', 'Ada Lovelace')}
-        {field('phone', 'Phone number', PhoneIcon, 'tel', '+234 801 234 5678')}
-        {field('email', 'Email', MailIcon, 'email', 'ada@example.com', 'optional')}
-        <div className="form-actions">
+        <div className="form-section">
+          <div className="form-section-text">
+            <h3 className="panel-title">Contact methods</h3>
+            <p className="cell-muted">How you reach this person. Email is optional.</p>
+          </div>
+          <div className="form-fields">
+            <TextField id="phone" label="Phone number" type="tel" icon={PhoneIcon} placeholder="+234 801 234 5678"
+              value={values.phone} onChange={handleChange} error={allErrors.phone} autoComplete="off" />
+            <TextField id="email" label="Email" hint="optional" type="email" icon={MailIcon} placeholder="ada@example.com"
+              value={values.email} onChange={handleChange} error={allErrors.email} autoComplete="off" />
+          </div>
+        </div>
+        <footer className="form-footer">
           <Link to={cancelTo} className="btn">Cancel</Link>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             {submitting ? 'Saving...' : submitLabel}
           </button>
-        </div>
-      </div>
+        </footer>
+      </section>
+
+      <aside className="panel preview-card" aria-label="Preview">
+        <p className="preview-label">Preview</p>
+        <Avatar name={values.name || '?'} size="lg" />
+        <p className="preview-name">{values.name.trim() || 'New contact'}</p>
+        <p className="cell-muted">{values.phone.trim() || 'No phone number yet'}</p>
+        {values.email.trim() && <p className="cell-muted">{values.email.trim()}</p>}
+      </aside>
     </form>
   );
 }

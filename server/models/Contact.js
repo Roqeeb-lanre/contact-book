@@ -2,6 +2,13 @@ const mongoose = require('mongoose');
 
 const contactSchema = new mongoose.Schema(
   {
+    // The user this contact belongs to. Every query filters by it,
+    // so users only ever see their own contacts.
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
     name: {
       type: String,
       required: [true, 'Name is required'],
@@ -24,7 +31,7 @@ const contactSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Speeds up sorting and searching by name
-contactSchema.index({ name: 1 });
+// Speeds up "this user's contacts, sorted / searched by name"
+contactSchema.index({ owner: 1, name: 1 });
 
 module.exports = mongoose.model('Contact', contactSchema);

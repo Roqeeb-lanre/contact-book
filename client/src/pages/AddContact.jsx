@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import ContactForm from '../components/ContactForm';
+import PageHeader from '../components/PageHeader';
 import { useToast } from '../components/Toast';
-import { BackIcon } from '../components/Icons';
 import { createContact, parseError } from '../api/contacts';
 
 export default function AddContact() {
@@ -24,11 +24,14 @@ export default function AddContact() {
   };
 
   return (
-    <section className="narrow">
-      <Link to="/" className="back-link"><BackIcon size={18} /> All contacts</Link>
-      <h1 className="display">Add contact</h1>
+    <>
+      <PageHeader
+        crumbs={[{ label: 'My contacts', to: '/contacts' }, { label: 'Add contact' }]}
+        title="Add contact"
+        subtitle="Save someone new to your contact book."
+      />
       {error && <p className="alert">{error}</p>}
-      <ContactForm onSubmit={handleSubmit} submitLabel="Save contact" cancelTo="/" serverErrors={fieldErrors} />
-    </section>
+      <ContactForm onSubmit={handleSubmit} submitLabel="Save contact" cancelTo="/contacts" serverErrors={fieldErrors} />
+    </>
   );
 }

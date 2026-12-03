@@ -14,6 +14,15 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
+  // Duplicate unique value (e.g. an email that is already registered)
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0] || 'field';
+    return res.status(409).json({
+      message: `That ${field} is already in use`,
+      errors: [{ field, message: `That ${field} is already in use` }],
+    });
+  }
+
   // Malformed ObjectId
   if (err.name === 'CastError') {
     return res.status(400).json({ message: `Invalid ${err.path}: ${err.value}` });

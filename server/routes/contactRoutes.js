@@ -7,8 +7,12 @@ const {
   deleteContact,
 } = require('../controllers/contactController');
 const { validateContact } = require('../middleware/validateContact');
+const { protect } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Every contact route requires a logged-in user
+router.use(protect);
 
 router.route('/')
   .get(getContacts)                      // GET    /api/contacts?search=

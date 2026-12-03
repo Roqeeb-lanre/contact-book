@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const authRoutes = require('./routes/authRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const { notFoundRoute, errorHandler } = require('./middleware/errorHandler');
 
@@ -9,14 +10,16 @@ const app = express();
 // CLIENT_URL can be a comma-separated list, e.g. "http://localhost:5173,https://my-app.vercel.app"
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((o) => o.trim());
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Health check
-app.get('/', (req, res) => res.json({ message: 'Contact Book API is running' }));
+app.get('/', (req, res) => res.json({ message: 'Contactly API is running' }));
 
+app.use('/api/auth', authRoutes);
 app.use('/api/contacts', contactRoutes);
 
 app.use(notFoundRoute);

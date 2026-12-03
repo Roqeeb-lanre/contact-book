@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ContactForm from '../components/ContactForm';
+import PageHeader from '../components/PageHeader';
 import { useToast } from '../components/Toast';
-import { BackIcon } from '../components/Icons';
 import { getContact, updateContact, parseError } from '../api/contacts';
 
 export default function EditContact() {
@@ -33,21 +33,24 @@ export default function EditContact() {
     }
   };
 
-  if (loading) return <p className="muted center">Loading contact...</p>;
+  if (loading) return <p className="cell-muted center">Loading contact...</p>;
 
   if (!contact)
     return (
-      <div className="empty">
+      <div className="panel empty">
         <h2>Contact not found</h2>
         <p>{error === 'Contact not found' ? 'It may have been deleted.' : error}</p>
-        <Link to="/" className="btn">Back to contacts</Link>
+        <Link to="/contacts" className="btn">Back to contacts</Link>
       </div>
     );
 
   return (
-    <section className="narrow">
-      <Link to={`/contacts/${id}`} className="back-link"><BackIcon size={18} /> {contact.name}</Link>
-      <h1 className="display">Edit contact</h1>
+    <>
+      <PageHeader
+        crumbs={[{ label: 'My contacts', to: '/contacts' }, { label: contact.name, to: `/contacts/${id}` }, { label: 'Edit' }]}
+        title="Edit contact"
+        subtitle={`Update ${contact.name}'s details.`}
+      />
       {error && <p className="alert">{error}</p>}
       <ContactForm
         initialValues={contact}
@@ -56,6 +59,6 @@ export default function EditContact() {
         cancelTo={`/contacts/${id}`}
         serverErrors={fieldErrors}
       />
-    </section>
+    </>
   );
 }
