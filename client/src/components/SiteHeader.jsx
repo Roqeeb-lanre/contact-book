@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar';
 import { LogoutIcon, MenuIcon, XIcon } from './Icons';
 import LogoMark from './LogoMark';
+import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 
@@ -31,7 +32,9 @@ export default function SiteHeader() {
           Contactly
         </Link>
 
-        <button
+        <div className="header-tools">
+          <ThemeToggle />
+          <button
           className="menu-toggle"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
@@ -39,7 +42,8 @@ export default function SiteHeader() {
           aria-label={open ? 'Close menu' : 'Open menu'}
         >
           {open ? <XIcon size={22} /> : <MenuIcon size={22} />}
-        </button>
+          </button>
+        </div>
 
         <div id="site-menu" className={`header-menu ${open ? 'open' : ''}`}>
           <nav className="main-nav" aria-label="Main">

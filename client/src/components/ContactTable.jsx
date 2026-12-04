@@ -28,7 +28,7 @@ export default function ContactTable({ contacts, query, onDelete }) {
       <thead>
         <tr>
           <th scope="col">Name</th>
-          <th scope="col">Phone</th>
+          <th scope="col" className="col-phone">Phone</th>
           <th scope="col" className="col-email">Email</th>
           <th scope="col" className="col-date">Added</th>
           <th scope="col" className="col-actions"><span className="sr-only">Actions</span></th>
@@ -40,10 +40,13 @@ export default function ContactTable({ contacts, query, onDelete }) {
             <td>
               <Link to={`/contacts/${c._id}`} className="cell-name" onClick={stop}>
                 <Avatar name={c.name} size="sm" />
-                <span><Highlight text={c.name} query={query} /></span>
+                <span className="cell-name-text">
+                  <span><Highlight text={c.name} query={query} /></span>
+                  <span className="cell-sub-phone">{c.phone}</span>
+                </span>
               </Link>
             </td>
-            <td className="cell-phone">{c.phone}</td>
+            <td className="cell-phone col-phone">{c.phone}</td>
             <td className="col-email">
               {c.email ? <span className="cell-email">{c.email}</span> : <span className="cell-empty">No email</span>}
             </td>
