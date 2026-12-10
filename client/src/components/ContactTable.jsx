@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar';
-import { EditIcon, PhoneIcon, TrashIcon } from './Icons';
+import GroupChips from './GroupChips';
+import { EditIcon, PhoneIcon, StarIcon, TrashIcon } from './Icons';
 
 const formatDate = (d) =>
   new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -19,7 +20,7 @@ const Highlight = ({ text, query }) => {
   );
 };
 
-export default function ContactTable({ contacts, query, onDelete }) {
+export default function ContactTable({ contacts, query, onDelete, onToggleFavorite }) {
   const navigate = useNavigate();
   const stop = (e) => e.stopPropagation();
 
@@ -27,6 +28,7 @@ export default function ContactTable({ contacts, query, onDelete }) {
     <table className="table">
       <thead>
         <tr>
+          <th scope="col" className="col-star"><span className="sr-only">Favourite</span></th>
           <th scope="col">Name</th>
           <th scope="col" className="col-phone">Phone</th>
           <th scope="col" className="col-email">Email</th>
@@ -37,12 +39,24 @@ export default function ContactTable({ contacts, query, onDelete }) {
       <tbody>
         {contacts.map((c) => (
           <tr key={c._id} onClick={() => navigate(`/contacts/${c._id}`)}>
+            <td className="col-star" onClick={stop}>
+              <button
+                className={`star-btn ${c.favorite ? 'on' : ''}`}
+                onClick={() => onToggleFavorite(c)}
+                aria-pressed={!!c.favorite}
+                aria-label={c.favorite ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`}
+                title={c.favorite ? 'Remove from favourites' : 'Add to favourites'}
+              >
+                <StarIcon size={17} filled={!!c.favorite} />
+              </button>
+            </td>
             <td>
               <Link to={`/contacts/${c._id}`} className="cell-name" onClick={stop}>
-                <Avatar name={c.name} size="sm" />
+                <Avatar name={c.name} photo={c.photo} size="sm" />
                 <span className="cell-name-text">
                   <span><Highlight text={c.name} query={query} /></span>
                   <span className="cell-sub-phone">{c.phone}</span>
+                  <GroupChips groups={c.groups} max={2} />
                 </span>
               </Link>
             </td>

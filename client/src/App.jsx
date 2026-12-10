@@ -8,6 +8,7 @@ import ContactList from './pages/ContactList';
 import ContactDetails from './pages/ContactDetails';
 import AddContact from './pages/AddContact';
 import EditContact from './pages/EditContact';
+import ImportContacts from './pages/ImportContacts';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import NotFound from './pages/NotFound';
@@ -33,6 +34,7 @@ export default function App() {
               <Route element={<PageContainer />}>
                 <Route path="/contacts" element={<ContactList />} />
                 <Route path="/contacts/new" element={<AddContact />} />
+                <Route path="/contacts/import" element={<ImportContacts />} />
                 <Route path="/contacts/:id" element={<ContactDetails />} />
                 <Route path="/contacts/:id/edit" element={<EditContact />} />
               </Route>

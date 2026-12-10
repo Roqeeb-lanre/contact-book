@@ -12,3 +12,9 @@ export const createContact = (data) => client.post('/contacts', data).then((res)
 export const updateContact = (id, data) => client.put(`/contacts/${id}`, data).then((res) => res.data);
 
 export const deleteContact = (id) => client.delete(`/contacts/${id}`).then((res) => res.data);
+
+export const setFavorite = (id, favorite) =>
+  client.patch(`/contacts/${id}/favorite`, { favorite }).then((res) => res.data);
+
+export const importContacts = (contacts) =>
+  client.post('/contacts/import', { contacts }).then((res) => res.data);

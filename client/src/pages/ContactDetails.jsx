@@ -4,8 +4,12 @@ import Avatar from '../components/Avatar';
 import PageHeader from '../components/PageHeader';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
-import { CalendarIcon, ClockIcon, CopyIcon, EditIcon, MailIcon, PhoneIcon, TrashIcon } from '../components/Icons';
-import { getContact, deleteContact, parseError } from '../api/contacts';
+import GroupChips from '../components/GroupChips';
+import {
+  CakeIcon, CalendarIcon, ClockIcon, CopyIcon, EditIcon, MailIcon, MapPinIcon, NoteIcon, PhoneIcon, StarIcon, TrashIcon,
+} from '../components/Icons';
+import { getContact, deleteContact, setFavorite, parseError } from '../api/contacts';
+import { birthdayCountdown, formatBirthday, nextAge } from '../utils/birthday';
 
 const formatDate = (d) =>
   new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -52,6 +56,18 @@ export default function ContactDetails() {
   };
   const cancel = useCallback(() => setConfirming(false), []);
 
+  const toggleFavorite = async () => {
+    const next = !contact.favorite;
+    setContact((c) => ({ ...c, favorite: next }));
+    try {
+      await setFavorite(id, next);
+      toast(next ? 'Added to favourites' : 'Removed from favourites');
+    } catch (err) {
+      setContact((c) => ({ ...c, favorite: !next }));
+      setError(parseError(err).message);
+    }
+  };
+
   if (loading) return <p className="cell-muted center">Loading contact...</p>;
 
   if (!contact)
@@ -81,10 +97,18 @@ export default function ContactDetails() {
 
       <div className="details-grid">
         <section className="panel profile-card">
-          <Avatar name={contact.name} size="xl" />
+          <Avatar name={contact.name} photo={contact.photo} size="xl" />
           <h2 className="profile-name">{contact.name}</h2>
           <p className="cell-muted">{contact.email || contact.phone}</p>
+          <GroupChips groups={contact.groups} max={5} />
           <div className="profile-actions">
+            <button
+              className={`btn btn-sm fav-btn ${contact.favorite ? 'on' : ''}`}
+              onClick={toggleFavorite}
+              aria-pressed={!!contact.favorite}
+            >
+              <StarIcon size={16} filled={!!contact.favorite} /> {contact.favorite ? 'Favourite' : 'Add to favourites'}
+            </button>
             <a href={`tel:${contact.phone}`} className="btn btn-sm"><PhoneIcon size={16} /> Call</a>
             {contact.email && <a href={`mailto:${contact.email}`} className="btn btn-sm"><MailIcon size={16} /> Email</a>}
           </div>
@@ -110,8 +134,42 @@ export default function ContactDetails() {
                   </button>
                 )}
               </div>
+              <div className="info-row">
+                <span className="info-icon"><MapPinIcon size={18} /></span>
+                <div><dt>Address</dt><dd>{contact.address || <span className="cell-empty">No address saved</span>}</dd></div>
+                {contact.address && (
+                  <button className="icon-btn" onClick={() => copy('Address', contact.address)} aria-label="Copy address" title="Copy">
+                    <CopyIcon size={16} />
+                  </button>
+                )}
+              </div>
+              <div className="info-row">
+                <span className="info-icon"><CakeIcon size={18} /></span>
+                <div>
+                  <dt>Birthday</dt>
+                  <dd>
+                    {contact.birthday ? (
+                      <>
+                        {formatBirthday(contact.birthday)}
+                        <span className="birthday-note">
+                          {birthdayCountdown(contact.birthday)}: turns {nextAge(contact.birthday)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="cell-empty">No birthday saved</span>
+                    )}
+                  </dd>
+                </div>
+              </div>
             </dl>
           </section>
+
+          {contact.notes && (
+            <section className="panel">
+              <h3 className="panel-title"><NoteIcon size={16} /> Notes</h3>
+              <p className="notes-text">{contact.notes}</p>
+            </section>
+          )}
 
           <section className="panel">
             <h3 className="panel-title">History</h3>

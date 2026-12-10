@@ -49,6 +49,8 @@ All `/api/contacts` routes below require this header and only return the logged-
 | POST   | `/api/contacts`             | Create a contact                 | 201     |
 | PUT    | `/api/contacts/:id`         | Update a contact                 | 200     |
 | DELETE | `/api/contacts/:id`         | Delete a contact                 | 200     |
+| PATCH  | `/api/contacts/:id/favorite` | Star or unstar a contact        | 200     |
+| POST   | `/api/contacts/import`      | Add up to 1,000 contacts at once | 201     |
 
 ### Request body (POST / PUT)
 
@@ -60,7 +62,28 @@ All `/api/contacts` routes below require this header and only return the logged-
 }
 ```
 
-`name` and `phone` are required; `email` is optional.
+`name` and `phone` are required. Optional fields:
+
+| Field | Rules |
+|---|---|
+| `email` | A valid email address |
+| `address` | Up to 200 characters |
+| `notes` | Up to 1,000 characters |
+| `birthday` | `YYYY-MM-DD`, not in the future |
+| `photo` | A JPEG, PNG or WebP image as a data URL, up to about 110 KB (the website shrinks photos to 256 × 256 first) |
+| `groups` | Up to 5 names of up to 20 characters each |
+| `favorite` | `true` or `false` |
+
+On `PUT`, sending an optional field as `""` removes it.
+
+### Import
+
+`POST /api/contacts/import` with `{ "contacts": [{ "name", "phone", "email"?, "address"?, "notes"?, "birthday"?, "groups"? }, …] }` (up to 1,000).
+Rows without a name or a valid phone number are skipped and reported. A row whose phone number (last 10 digits) is already in your contacts, or earlier in the same list, counts as a duplicate and is skipped.
+
+```json
+{ "added": 110, "duplicates": 8, "invalid": 2, "invalidRows": [{ "row": 14, "name": "", "reason": "No name" }] }
+```
 
 ### Error responses
 
@@ -71,6 +94,7 @@ All `/api/contacts` routes below require this header and only return the logged-
 - `401` – not logged in, or the token is invalid or expired
 - `404` – contact or route not found (including another user's contact)
 - `409` – email already registered
+- `413` – too much data in one request (a very large photo or import)
 - `500` – server error
 
 ## Project structure

@@ -6,13 +6,14 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
-  ChevronLeftIcon, ChevronRightIcon, ClockIcon, MailIcon, PlusIcon, SearchIcon, UsersIcon, XIcon,
+  CakeIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon, StarIcon, UploadIcon, UsersIcon, XIcon,
 } from '../components/Icons';
-import { getContacts, deleteContact, parseError } from '../api/contacts';
+import { toneFor } from '../components/GroupChips';
+import { getContacts, deleteContact, setFavorite, parseError } from '../api/contacts';
+import { isBirthdayThisMonth, daysUntilBirthday } from '../utils/birthday';
 
 const PAGE_SIZE = 10;
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 const letterOf = (name) => {
   const ch = name.trim().charAt(0).toUpperCase();
@@ -25,6 +26,7 @@ export default function ContactList() {
   const [contacts, setContacts] = useState([]);
   const [search, setSearch] = useState('');
   const [letter, setLetter] = useState('');
+  const [view, setView] = useState('all'); // 'all', 'favorites', or 'group:<name>'
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -54,19 +56,54 @@ export default function ContactList() {
   }, [search]);
 
   // Go back to page 1 whenever the filters change
-  useEffect(() => setPage(1), [search, letter]);
+  useEffect(() => setPage(1), [search, letter, view]);
 
   const stats = useMemo(() => {
-    const now = Date.now();
+    const birthdays = contacts.filter((c) => isBirthdayThisMonth(c.birthday));
+    const next = contacts
+      .filter((c) => c.birthday)
+      .map((c) => ({ c, days: daysUntilBirthday(c.birthday) }))
+      .sort((a, b) => a.days - b.days)[0];
     return {
       total: contacts.length,
-      withEmail: contacts.filter((c) => c.email).length,
-      thisWeek: contacts.filter((c) => now - new Date(c.createdAt).getTime() < WEEK).length,
+      favorites: contacts.filter((c) => c.favorite).length,
+      birthdays: birthdays.length,
+      nextBirthday: next && next.days <= 30 ? next : null,
     };
   }, [contacts]);
 
-  const present = useMemo(() => new Set(contacts.map((c) => letterOf(c.name))), [contacts]);
-  const filtered = letter ? contacts.filter((c) => letterOf(c.name) === letter) : contacts;
+  // Every group in use, most used first, for the filter bar
+  const groups = useMemo(() => {
+    const counts = {};
+    contacts.forEach((c) => (c.groups || []).forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
+    return Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+  }, [contacts]);
+
+  // If a filtered group disappears (e.g. its last contact deleted), go back to All
+  useEffect(() => {
+    if (view.startsWith('group:') && !groups.includes(view.slice(6))) setView('all');
+  }, [groups, view]);
+
+  const toggleFavorite = async (contact) => {
+    const next = !contact.favorite;
+    const flip = (value) => setContacts((list) => list.map((c) => (c._id === contact._id ? { ...c, favorite: value } : c)));
+    flip(next); // show it straight away, undo if the server says no
+    try {
+      await setFavorite(contact._id, next);
+      toast(next ? `${contact.name} added to favourites` : `${contact.name} removed from favourites`);
+    } catch (err) {
+      flip(!next);
+      setError(parseError(err).message);
+    }
+  };
+
+  const inView = (c) =>
+    view === 'all' ||
+    (view === 'favorites' && c.favorite) ||
+    (view.startsWith('group:') && (c.groups || []).includes(view.slice(6)));
+  // Letters that have contacts in the current view (the others are greyed out)
+  const present = new Set(contacts.filter(inView).map((c) => letterOf(c.name)));
+  const filtered = contacts.filter((c) => inView(c) && (!letter || letterOf(c.name) === letter));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -88,7 +125,8 @@ export default function ContactList() {
   };
   const cancelDelete = useCallback(() => setToDelete(null), []);
 
-  const isFiltering = search.trim() || letter;
+  const isFiltering = search.trim() || letter || view !== 'all';
+  const viewLabel = view === 'favorites' ? 'your favourites' : view.startsWith('group:') ? `the ${view.slice(6)} group` : '';
 
   return (
     <>
@@ -96,9 +134,14 @@ export default function ContactList() {
         title="My contacts"
         subtitle={`Welcome back, ${user.name.split(' ')[0]}. These contacts are private to your account.`}
         actions={
-          <Link to="/contacts/new" className="btn btn-primary">
-            <PlusIcon size={18} /> Add contact
-          </Link>
+          <>
+            <Link to="/contacts/import" className="btn">
+              <UploadIcon size={18} /> Import
+            </Link>
+            <Link to="/contacts/new" className="btn btn-primary">
+              <PlusIcon size={18} /> Add contact
+            </Link>
+          </>
         }
       />
 
@@ -108,13 +151,21 @@ export default function ContactList() {
             <span className="stat-icon stat-blue"><UsersIcon size={20} /></span>
             <div><p className="stat-label">Total contacts</p><p className="stat-value">{loading ? '–' : stats.total}</p></div>
           </div>
+          <button type="button" className={`stat stat-button ${view === 'favorites' ? 'active' : ''}`} onClick={() => setView(view === 'favorites' ? 'all' : 'favorites')} aria-pressed={view === 'favorites'}>
+            <span className="stat-icon stat-amber"><StarIcon size={20} /></span>
+            <div><p className="stat-label">Favourites</p><p className="stat-value">{loading ? '–' : stats.favorites}</p></div>
+          </button>
           <div className="stat">
-            <span className="stat-icon stat-green"><MailIcon size={20} /></span>
-            <div><p className="stat-label">With email</p><p className="stat-value">{loading ? '–' : stats.withEmail}</p></div>
-          </div>
-          <div className="stat">
-            <span className="stat-icon stat-amber"><ClockIcon size={20} /></span>
-            <div><p className="stat-label">Added this week</p><p className="stat-value">{loading ? '–' : stats.thisWeek}</p></div>
+            <span className="stat-icon stat-green"><CakeIcon size={20} /></span>
+            <div>
+              <p className="stat-label">Birthdays this month</p>
+              <p className="stat-value">{loading ? '–' : stats.birthdays}</p>
+              {stats.nextBirthday && (
+                <Link to={`/contacts/${stats.nextBirthday.c._id}`} className="stat-note">
+                  Next: {stats.nextBirthday.c.name.split(' ')[0]}, {stats.nextBirthday.days === 0 ? 'today' : stats.nextBirthday.days === 1 ? 'tomorrow' : `in ${stats.nextBirthday.days} days`}
+                </Link>
+              )}
+            </div>
           </div>
         </section>
       )}
@@ -137,6 +188,17 @@ export default function ContactList() {
                 <XIcon size={14} />
               </button>
             )}
+          </div>
+          <div className="views" role="group" aria-label="Show">
+            <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>All</button>
+            <button className={view === 'favorites' ? 'active' : ''} onClick={() => setView('favorites')}>
+              <StarIcon size={14} filled={view === 'favorites'} /> Favourites
+            </button>
+            {groups.map((g) => (
+              <button key={g} className={`${view === `group:${g}` ? `active chip-${toneFor(g)}` : ''}`} onClick={() => setView(view === `group:${g}` ? 'all' : `group:${g}`)}>
+                {g}
+              </button>
+            ))}
           </div>
           <div className="letters" role="group" aria-label="Filter by first letter">
             <button className={!letter ? 'active' : ''} onClick={() => setLetter('')}>All</button>
@@ -162,21 +224,28 @@ export default function ContactList() {
             {isFiltering ? (
               <>
                 <h2>No matching contacts</h2>
-                <p>Nothing matches {search.trim() ? `“${search.trim()}”` : `the letter ${letter}`}. Try another search.</p>
-                <button className="btn" onClick={() => { setSearch(''); setLetter(''); }}>Clear filters</button>
+                <p>
+                  {view === 'favorites' && !search.trim() && !letter
+                    ? 'Tap the star next to a contact to add them to your favourites.'
+                    : `Nothing matches ${search.trim() ? `“${search.trim()}”` : letter ? `the letter ${letter}` : ''}${viewLabel ? ` in ${viewLabel}` : ''}.`}
+                </p>
+                <button className="btn" onClick={() => { setSearch(''); setLetter(''); setView('all'); }}>Clear filters</button>
               </>
             ) : (
               <>
                 <span className="empty-icon"><UsersIcon size={26} /></span>
                 <h2>Your contact book is empty</h2>
-                <p>Add the first person you want to keep in touch with.</p>
-                <Link to="/contacts/new" className="btn btn-primary"><PlusIcon size={18} /> Add contact</Link>
+                <p>Add the first person you want to keep in touch with, or import the contacts from your phone.</p>
+                <div className="empty-actions">
+                  <Link to="/contacts/new" className="btn btn-primary"><PlusIcon size={18} /> Add contact</Link>
+                  <Link to="/contacts/import" className="btn"><UploadIcon size={18} /> Import contacts</Link>
+                </div>
               </>
             )}
           </div>
         ) : (
           <>
-            <ContactTable contacts={visible} query={search.trim()} onDelete={setToDelete} />
+            <ContactTable contacts={visible} query={search.trim()} onDelete={setToDelete} onToggleFavorite={toggleFavorite} />
             <footer className="pager">
               <span className="cell-muted">Showing {from}–{to} of {filtered.length}</span>
               <div className="pager-buttons">

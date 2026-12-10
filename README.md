@@ -13,7 +13,12 @@
 
 - **User accounts:** sign up, log in and log out. Passwords are hashed with bcrypt and sessions use JWT tokens.
 - **Private contact lists:** every contact belongs to one user. Nobody can see, edit or delete another user's contacts.
-- **Add contacts** with a name, phone number and (optional) email.
+- **Add contacts** with a name, phone number and (optional) email, address, birthday and notes.
+- **Contact photos:** upload a picture; the browser crops and shrinks it before saving.
+- **Favourites:** star the people you contact most and filter to show only them.
+- **Groups:** tag contacts as Family, Work, School, Church, Mosque or your own labels, and filter by group.
+- **Birthdays:** see how many fall this month, whose is next, and the age they turn.
+- **Import contacts** from a phone or Google export (.vcf or .csv): preview, skip duplicates, add hundreds at once.
 - **View all contacts** in a table, sorted A–Z, with an A–Z filter and pages of 10.
 - **Contact details** page with call, email and copy buttons.
 - **Edit** and **delete** contacts (delete asks for confirmation first).
@@ -45,7 +50,8 @@ _Screenshots use sample data; all email addresses are on example.com._
 2. Click **Add contact**, enter a name and phone number (email is optional) and click **Save contact**.
 3. Your contacts appear under **My contacts**. Type in the search box or click a letter to filter them.
 4. Click a contact to see its details, or use the buttons to call, edit or delete it.
-5. Use the 🌙 / ☀️ button at the top right to switch between light and dark mode.
+5. Click **Import** to add the contacts exported from your phone or Google in one go.
+6. Use the 🌙 / ☀️ button at the top right to switch between light and dark mode.
 
 ## Tech stack
 
@@ -73,6 +79,7 @@ The website never talks to the database directly. Every request goes through the
 | `/login`             | Logged-out visitors | Log in |
 | `/contacts`          | Logged-in users     | Your contacts: search, A–Z filter, pages |
 | `/contacts/new`      | Logged-in users     | Add a contact |
+| `/contacts/import`   | Logged-in users     | Import contacts from a .vcf or .csv file |
 | `/contacts/:id`      | Logged-in users     | One contact's details |
 | `/contacts/:id/edit` | Logged-in users     | Edit a contact |
 
@@ -89,6 +96,8 @@ The website never talks to the database directly. Every request goes through the
 | POST   | `/api/contacts`            | Create a contact |
 | PUT    | `/api/contacts/:id`        | Update a contact |
 | DELETE | `/api/contacts/:id`        | Delete a contact |
+| PATCH  | `/api/contacts/:id/favorite` | Star or unstar a contact (`{ "favorite": true }`) |
+| POST   | `/api/contacts/import`     | Add up to 1,000 contacts at once; skips duplicates by phone number |
 
 All contact endpoints require an `Authorization: Bearer <token>` header and only ever return the logged-in user's contacts. See [`server/README.md`](server/README.md) for request and response details.
 

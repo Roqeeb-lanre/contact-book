@@ -22,7 +22,10 @@ const initials = (name = '') =>
     .map((part) => part[0].toUpperCase())
     .join('');
 
-export default function Avatar({ name, size = 'md' }) {
+export default function Avatar({ name, size = 'md', photo }) {
+  if (photo) {
+    return <img src={photo} alt="" className={`avatar avatar-${size} avatar-photo`} />;
+  }
   const { bg, fg } = colorFor(name);
   return (
     <div className={`avatar avatar-${size}`} style={{ background: bg, color: fg }}>

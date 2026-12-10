@@ -14,7 +14,8 @@ const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .filter(Boolean);
 
 app.use(cors({ origin: allowedOrigins }));
-app.use(express.json());
+// 2 MB lets a contact photo or a large contacts import through; anything bigger is refused
+app.use(express.json({ limit: '2mb' }));
 
 // Health check
 app.get('/', (req, res) => res.json({ message: 'Contactly API is running' }));
