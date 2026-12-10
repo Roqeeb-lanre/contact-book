@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import Avatar from '../components/Avatar';
 import { useAuth } from '../context/AuthContext';
 import {
-  EditIcon, MailIcon, PhoneIcon, PlusIcon, SearchIcon, ShieldIcon, TrashIcon, UserPlusIcon, UsersIcon,
+  BellIcon, ChartIcon, HistoryIcon, MergeIcon, PhoneIcon, PlusIcon, QrIcon, SearchIcon, ShieldIcon, SparkIcon,
+  UploadIcon, UserPlusIcon,
 } from '../components/Icons';
 
 const PREVIEW = [
@@ -13,13 +14,17 @@ const PREVIEW = [
 ];
 
 const FEATURES = [
-  { icon: UserPlusIcon, title: 'Add contacts', text: 'Save a name, phone number and email in a few seconds.' },
-  { icon: UsersIcon, title: 'See everyone', text: 'All your contacts in one sorted list, with A–Z filters and pages.' },
-  { icon: SearchIcon, title: 'Search by name', text: 'Type part of a name and the list narrows as you type.' },
-  { icon: EditIcon, title: 'Edit details', text: 'Changed number? Update it and the change is saved straight away.' },
-  { icon: TrashIcon, title: 'Delete safely', text: 'Remove contacts you no longer need, with a check before anything is deleted.' },
-  { icon: ShieldIcon, title: 'Private to you', text: 'Each account has its own list. Nobody else can see your contacts.' },
+  { icon: UserPlusIcon, title: 'Add and edit contacts', text: 'Save a name, number, email, photo, birthday and any extra details you choose.' },
+  { icon: SearchIcon, title: 'Search that understands you', text: 'Type “friends in Lagos” or “birthdays in March”. Small typos still find the right person.' },
+  { icon: UploadIcon, title: 'Import from anywhere', text: 'Bring contacts from Android, iPhone, Google, Outlook, Yahoo, Telegram or a pasted list.' },
+  { icon: MergeIcon, title: 'Duplicates found for you', text: 'Same number, same name or a small typo: review them and merge in one click, without losing anything.' },
+  { icon: SparkIcon, title: 'Sorted into groups', text: 'Contactly reads your notes and emails and suggests Family, Work, Church and more.' },
+  { icon: HistoryIcon, title: 'Relationship history', text: 'Log calls, messages and meetings, and see when you last spoke to anyone.' },
+  { icon: BellIcon, title: 'Reminders and follow-ups', text: 'Get nudged about birthdays, tasks and people you have not talked to in a while.' },
+  { icon: QrIcon, title: 'Share with a QR code', text: 'Show a code; a friend scans it with their camera and the contact is saved to their phone.' },
+  { icon: ChartIcon, title: 'Insights', text: 'See how your network grows, who you talk to most, and what details are missing.' },
 ];
+
 
 const STEPS = [
   { title: 'Create your account', text: 'Sign up with your name, email and a password. It is free.' },
@@ -85,7 +90,7 @@ export default function Home() {
         <div className="container">
           <div className="section-head">
             <h2>Everything you need to manage your contacts</h2>
-            <p>Simple tools that do exactly what you expect, on your laptop or your phone.</p>
+            <p>Smart tools that do the tidying and remembering for you. Your list is private to your account, on your laptop or your phone.</p>
           </div>
           <div className="feature-grid">
             {FEATURES.map(({ icon: Icon, title, text }) => (

@@ -9,6 +9,10 @@ import ContactDetails from './pages/ContactDetails';
 import AddContact from './pages/AddContact';
 import EditContact from './pages/EditContact';
 import ImportContacts from './pages/ImportContacts';
+import Duplicates from './pages/Duplicates';
+import Organise from './pages/Organise';
+import Reminders from './pages/Reminders';
+import Insights from './pages/Insights';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import NotFound from './pages/NotFound';
@@ -35,6 +39,10 @@ export default function App() {
                 <Route path="/contacts" element={<ContactList />} />
                 <Route path="/contacts/new" element={<AddContact />} />
                 <Route path="/contacts/import" element={<ImportContacts />} />
+                <Route path="/contacts/duplicates" element={<Duplicates />} />
+                <Route path="/contacts/organise" element={<Organise />} />
+                <Route path="/reminders" element={<Reminders />} />
+                <Route path="/insights" element={<Insights />} />
                 <Route path="/contacts/:id" element={<ContactDetails />} />
                 <Route path="/contacts/:id/edit" element={<EditContact />} />
               </Route>

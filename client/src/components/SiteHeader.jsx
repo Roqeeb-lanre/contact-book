@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar';
 import { LogoutIcon, MenuIcon, XIcon } from './Icons';
+import { getAgenda } from '../api/contacts';
 import LogoMark from './LogoMark';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
@@ -15,8 +16,20 @@ export default function SiteHeader() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
 
+  const [due, setDue] = useState(0);
+
   // Close the mobile menu whenever the page changes
   useEffect(() => setOpen(false), [location.pathname, location.hash]);
+
+  // Number on the Reminders link: overdue + due today + birthdays today
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    const refresh = () => getAgenda().then((a) => !cancelled && setDue(a.counts.attention)).catch(() => {});
+    refresh();
+    window.addEventListener('contactly:agenda', refresh);
+    return () => { cancelled = true; window.removeEventListener('contactly:agenda', refresh); };
+  }, [user, location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -48,9 +61,21 @@ export default function SiteHeader() {
         <div id="site-menu" className={`header-menu ${open ? 'open' : ''}`}>
           <nav className="main-nav" aria-label="Main">
             <NavLink to="/" end>Home</NavLink>
-            <Link to={{ pathname: '/', hash: '#features' }}>Features</Link>
-            <Link to={{ pathname: '/', hash: '#how-it-works' }}>How it works</Link>
-            {user && <NavLink to="/contacts">My contacts</NavLink>}
+            {user ? (
+              <>
+                <NavLink to="/contacts">My contacts</NavLink>
+                <NavLink to="/reminders" className={({ isActive }) => `nav-badge-link ${isActive ? 'active' : ''}`}>
+                  Reminders
+                  {due > 0 && <span className="nav-badge" aria-label={`${due} due`}>{due > 99 ? '99+' : due}</span>}
+                </NavLink>
+                <NavLink to="/insights">Insights</NavLink>
+              </>
+            ) : (
+              <>
+                <Link to={{ pathname: '/', hash: '#features' }}>Features</Link>
+                <Link to={{ pathname: '/', hash: '#how-it-works' }}>How it works</Link>
+              </>
+            )}
           </nav>
 
           <div className="header-actions">

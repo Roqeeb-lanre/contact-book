@@ -51,6 +51,18 @@ All `/api/contacts` routes below require this header and only return the logged-
 | DELETE | `/api/contacts/:id`         | Delete a contact                 | 200     |
 | PATCH  | `/api/contacts/:id/favorite` | Star or unstar a contact        | 200     |
 | POST   | `/api/contacts/import`      | Add up to 1,000 contacts at once | 201     |
+| GET    | `/api/contacts/duplicates`  | Likely duplicates, grouped       | 200     |
+| POST   | `/api/contacts/duplicates/dismiss` | `{ ids }`: mark as different people | 200 |
+| POST   | `/api/contacts/merge`       | `{ keepId, mergeIds }`: merge into one | 200 |
+| POST   | `/api/contacts/bulk-groups` | `{ updates: [{ id, add: ['Work'] }] }` | 200 |
+| POST   | `/api/contacts/:id/interactions` | `{ type, date?, note? }` log history | 201 |
+| DELETE | `/api/contacts/:id/interactions/:entryId` | Remove a history entry | 200 |
+| POST   | `/api/contacts/:id/reminders` | `{ title, dueDate, repeat? }` | 201 |
+| PATCH  | `/api/contacts/:id/reminders/:reminderId` | `{ done }`, `{ snoozeDays }` or edits | 200 |
+| DELETE | `/api/contacts/:id/reminders/:reminderId` | Delete a reminder | 200 |
+| POST   | `/api/contacts/:id/follow-up/snooze` | `{ days }` hide follow-up suggestions | 200 |
+| GET    | `/api/reminders?today=YYYY-MM-DD` | Due reminders, birthdays, follow-up suggestions | 200 |
+| GET    | `/api/insights?today=YYYY-MM-DD`  | Analytics dashboard numbers | 200 |
 
 ### Request body (POST / PUT)
 
@@ -73,6 +85,9 @@ All `/api/contacts` routes below require this header and only return the logged-
 | `photo` | A JPEG, PNG or WebP image as a data URL, up to about 110 KB (the website shrinks photos to 256 × 256 first) |
 | `groups` | Up to 5 names of up to 20 characters each |
 | `favorite` | `true` or `false` |
+| `customFields` | Up to 10 `{ label, value }` pairs (label ≤ 30, value ≤ 200 characters) |
+| `profileColor` | `navy`, `blue`, `teal`, `green`, `gold`, `rose` or `purple` |
+| `followUpEvery` | Days between contacts: `0` (off), `7`, `14`, `30`, `60`, `90`, `180` or `365` |
 
 On `PUT`, sending an optional field as `""` removes it.
 
@@ -84,6 +99,17 @@ Rows without a name or a valid phone number are skipped and reported. A row whos
 ```json
 { "added": 110, "duplicates": 8, "invalid": 2, "invalidRows": [{ "row": 14, "name": "", "reason": "No name" }] }
 ```
+
+### Relationship history, reminders and follow-ups
+
+- Interaction `type` is `call`, `message`, `meeting`, `email` or `note`; `date` can't be in the future. The newest date is saved as `lastContactedAt`.
+- Reminder `repeat` is `none`, `weekly`, `monthly` or `yearly`. Marking a repeating reminder done moves it to its next date instead of closing it.
+- `?today=` is the user's own date, so "due today" follows Lagos time, not the server's.
+- Follow-up suggestions come from: a keep-in-touch plan that's overdue, a favourite with no contact for 30+ days, someone you talked to 3+ times who has gone quiet for 60+ days, and new contacts (last 14 days) with no history.
+
+### Duplicates and merging
+
+Pairs are matched by phone (last 10 digits), email, the same name (ignoring order, capitals, accents and titles like Dr, Chief, Alhaji), a name plus a middle name, or a one- or two-letter typo. Merging keeps the chosen contact, fills its empty fields from the others, combines groups, extra fields, history and reminders, saves a different phone or email as "Other phone"/"Other email", then deletes the others.
 
 ### Error responses
 

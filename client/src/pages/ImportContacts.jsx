@@ -3,13 +3,56 @@ import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import GroupChips from '../components/GroupChips';
 import { useToast } from '../components/Toast';
-import { AlertIcon, CheckIcon, FileIcon, UploadIcon } from '../components/Icons';
+import Avatar from '../components/Avatar';
+import { AlertIcon, CheckIcon, FileIcon, NoteIcon, UploadIcon } from '../components/Icons';
 import { getContacts, importContacts, parseError } from '../api/contacts';
-import { parseContactsFile, PHONE_RE, cleanPhone, phoneKey } from '../utils/importParsers';
+import { parseContactsFile, parsePastedText, PHONE_RE, cleanPhone, phoneKey } from '../utils/importParsers';
 import { formatBirthday } from '../utils/birthday';
+import { resizeDataUrl } from '../utils/photo';
 
 const CHUNK = 1000; // the server takes up to 1000 contacts per request
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_CHUNK_CHARS = 1_500_000; // and up to 2 MB per request, so photos are sent in smaller batches
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+// Step-by-step guides, one per platform
+const PLATFORMS = [
+  { key: 'android', name: 'Android', file: '.vcf', steps: ['Open the Contacts app (by Google).', 'Tap Fix & manage → Export to file.', 'Choose the account, then save. You get a .vcf file.', 'Choose that file below (or send it to your computer first).'] },
+  { key: 'samsung', name: 'Samsung', file: '.vcf', steps: ['Open Contacts and tap the ☰ menu.', 'Tap Manage contacts → Import or export contacts → Export.', 'Pick Internal storage and tap Export. You get a .vcf file.', 'Choose that file below.'] },
+  { key: 'iphone', name: 'iPhone', file: '.vcf', steps: ['Open Contacts and tap Lists at the top left.', 'Press and hold All Contacts (or iCloud), then tap Export.', 'Save to Files, or AirDrop it to your computer.', 'Choose the .vcf file below. Photos come too.'] },
+  { key: 'icloud', name: 'iCloud', file: '.vcf', steps: ['On a computer, go to icloud.com/contacts and sign in.', 'Select all contacts (Cmd/Ctrl + A).', 'Click the ⋯ menu → Export vCard.', 'Choose the downloaded .vcf file below.'] },
+  { key: 'google', name: 'Google', file: '.csv or .vcf', steps: ['Go to contacts.google.com on a computer.', 'Click Export (on the left, or the ⋯ menu).', 'Choose Google CSV or vCard, then Export.', 'Choose the downloaded file below. Labels become groups.'] },
+  { key: 'outlook', name: 'Outlook', file: '.csv', steps: ['Go to outlook.com → People (or Outlook on your computer).', 'Click Manage contacts → Export contacts.', 'Choose All contacts and the CSV format, then Export.', 'Choose the .csv file below. Categories become groups.'] },
+  { key: 'yahoo', name: 'Yahoo', file: '.csv', steps: ['Open Yahoo Mail and click the Contacts icon.', 'Click the ⋯ menu → Export.', 'Choose Yahoo CSV, then Export Now.', 'Choose the .csv file below.'] },
+  { key: 'telegram', name: 'Telegram', file: '.json', steps: ['Open Telegram Desktop → Settings → Advanced.', 'Click Export Telegram data.', 'Tick only Contacts list, choose the Machine-readable JSON format, then Export.', 'Choose the result.json file below.'] },
+  { key: 'sheet', name: 'Excel / Sheets', file: '.csv', steps: ['Put names in a column called Name and numbers in a column called Phone.', 'Optional columns: Email, Address, Birthday (YYYY-MM-DD), Notes, Groups, Company.', 'Save As (Excel) or Download (Google Sheets) → CSV.', 'Choose the .csv file below.'] },
+  { key: 'paste', name: 'Paste a list', file: 'text', steps: ['Copy names and numbers from anywhere: WhatsApp, a document, an email.', 'Paste them below, one person per line.', 'For example: Chioma Okafor, 0803 123 4567', 'Contactly finds the name, phone and email on each line.'] },
+];
+const guessPlatform = () => {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/iPhone|iPad/.test(ua)) return 'iphone';
+  if (/Samsung/i.test(ua)) return 'samsung';
+  if (/Android/.test(ua)) return 'android';
+  return 'google';
+};
+
+// Groups rows into requests that stay under the server's size limit
+const chunksOf = (rows) => {
+  const out = [];
+  let cur = [];
+  let size = 0;
+  rows.forEach((r) => {
+    const len = JSON.stringify(r).length + 1;
+    if (cur.length && (cur.length >= CHUNK || size + len > MAX_CHUNK_CHARS)) {
+      out.push(cur);
+      cur = [];
+      size = 0;
+    }
+    cur.push(r);
+    size += len;
+  });
+  if (cur.length) out.push(cur);
+  return out;
+};
 
 // Works out, for every row in the file, whether it can be imported
 function checkRows(contacts, existingKeys) {
@@ -50,6 +93,9 @@ export default function ImportContacts() {
   const [progress, setProgress] = useState('');
   const [result, setResult] = useState(null);
   const [dragging, setDragging] = useState(false);
+  const [platform, setPlatform] = useState(guessPlatform);
+  const [pasted, setPasted] = useState('');
+  const guide = PLATFORMS.find((p) => p.key === platform);
 
   // Phone numbers you already have, so duplicates can be shown before importing
   useEffect(() => {
@@ -67,21 +113,47 @@ export default function ImportContacts() {
     invalid: rows.filter((r) => r.status === 'invalid').length,
   }), [rows]);
 
+  // Shrinks any photos that came in the file, so they are small enough to save
+  const shrinkPhotos = async (contacts) => {
+    const out = [];
+    for (const c of contacts) out.push(c.photo ? { ...c, photo: await resizeDataUrl(c.photo) } : c);
+    return out;
+  };
+
+  const showRows = (name, format, contacts) => {
+    const checked = checkRows(contacts, existingKeys || new Set());
+    setFile({ name, format });
+    setRows(checked);
+    setSelected(new Set(checked.filter((r) => r.status === 'ready').map((r) => r.id)));
+  };
+
+  const readPasted = () => {
+    setError('');
+    setResult(null);
+    const contacts = parsePastedText(pasted);
+    if (!contacts.length) {
+      setError('Paste at least one line with a name and a phone number.');
+      return;
+    }
+    showRows('Pasted list', 'Text list', contacts);
+  };
+
   const readFile = async (chosen) => {
     if (!chosen) return;
     setError('');
     setResult(null);
     if (chosen.size > MAX_FILE_BYTES) {
-      setError('That file is over 10 MB. Export fewer contacts, or split the file.');
+      setError('That file is over 25 MB. Export fewer contacts, or split the file.');
       return;
     }
     setReading(true);
     try {
       const text = await chosen.text();
-      const { format, contacts } = parseContactsFile(chosen.name, text);
-      if (!contacts.length) throw new Error(`No contacts were found in ${chosen.name}. Check it's a contacts export.`);
+      const parsed = parseContactsFile(chosen.name, text);
+      if (!parsed.contacts.length) throw new Error(`No contacts were found in ${chosen.name}. Check it's a contacts export.`);
+      const contacts = await shrinkPhotos(parsed.contacts);
       const checked = checkRows(contacts, existingKeys || new Set());
-      setFile({ name: chosen.name, format });
+      setFile({ name: chosen.name, format: parsed.format });
       setRows(checked);
       setSelected(new Set(checked.filter((r) => r.status === 'ready').map((r) => r.id)));
     } catch (err) {
@@ -131,11 +203,13 @@ export default function ImportContacts() {
     setError('');
     const total = { added: 0, duplicates: 0, invalid: 0, invalidRows: [] };
     try {
-      for (let i = 0; i < chosen.length; i += CHUNK) {
-        setProgress(chosen.length > CHUNK ? `Importing ${i + 1}–${Math.min(i + CHUNK, chosen.length)} of ${chosen.length}…` : 'Importing…');
-        const part = chosen.slice(i, i + CHUNK).map(({ name, phone, email, address, notes, birthday, groups }) => ({
-          name, phone, email, address, notes, birthday, groups,
-        }));
+      const batches = chunksOf(chosen.map(({ name, phone, email, address, notes, birthday, groups, customFields, photo }) => ({
+        name, phone, email, address, notes, birthday, groups, customFields, ...(photo && { photo }),
+      })));
+      let sent = 0;
+      for (const part of batches) {
+        setProgress(batches.length > 1 ? `Importing ${sent + 1}–${sent + part.length} of ${chosen.length}…` : 'Importing…');
+        sent += part.length;
         const r = await importContacts(part);
         total.added += r.added;
         total.duplicates += r.duplicates;
@@ -162,7 +236,7 @@ export default function ImportContacts() {
       <PageHeader
         crumbs={[{ label: 'My contacts', to: '/contacts' }, { label: 'Import' }]}
         title="Import contacts"
-        subtitle="Add the contacts from your phone or Google in one go, instead of typing them one by one."
+        subtitle="Bring in your contacts from your phone, Google, iCloud, Outlook, Yahoo, Telegram or a spreadsheet, instead of typing them one by one."
       />
       {error && <p className="alert">{error}</p>}
 
@@ -180,39 +254,49 @@ export default function ImportContacts() {
           </div>
         </section>
       ) : !file ? (
-        <div className="import-start">
-          <section
-            className={`panel dropzone ${dragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
-          >
-            <span className="empty-icon"><UploadIcon size={26} /></span>
-            <h2>Choose your contacts file</h2>
-            <p className="cell-muted">A <strong>.vcf</strong> (vCard) or <strong>.csv</strong> file. You can also drag it here.</p>
-            <button className="btn btn-primary" onClick={() => fileInput.current?.click()} disabled={reading || !existingKeys}>
-              <FileIcon size={18} /> {reading ? 'Reading the file…' : !existingKeys ? 'Getting ready…' : 'Choose file'}
-            </button>
-            <p className="hint">The file is read on your device. Only the contacts you choose are saved to your account.</p>
-            <input ref={fileInput} type="file" accept=".vcf,.vcard,.csv,text/vcard,text/csv" onChange={onPick} hidden />
+        <>
+          <section className="panel platform-picker" aria-label="Where are your contacts?">
+            <h2 className="panel-title">Where are your contacts now?</h2>
+            <div className="platforms" role="tablist">
+              {PLATFORMS.map((p) => (
+                <button key={p.key} role="tab" aria-selected={platform === p.key} className={`platform ${platform === p.key ? 'on' : ''}`} onClick={() => setPlatform(p.key)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+            <ol className="platform-steps">
+              {guide.steps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
           </section>
 
-          <section className="panel howto">
-            <h3 className="panel-title">How to get your contacts file</h3>
-            <dl>
-              <dt>Android (Google Contacts app)</dt>
-              <dd>Open <strong>Contacts</strong> → <strong>Fix &amp; manage</strong> → <strong>Export to file</strong>. It saves a <strong>.vcf</strong> file.</dd>
-              <dt>Samsung</dt>
-              <dd>Open <strong>Contacts</strong> → ☰ menu → <strong>Manage contacts</strong> → <strong>Import or export contacts</strong> → <strong>Export</strong>.</dd>
-              <dt>iPhone</dt>
-              <dd>Open <strong>Contacts</strong> → <strong>Lists</strong>, press and hold <strong>All Contacts</strong>, then tap <strong>Export</strong>. Or select contacts and share them as a vCard.</dd>
-              <dt>Google Contacts on a computer</dt>
-              <dd>Go to <strong>contacts.google.com</strong> → <strong>Export</strong> → choose <strong>Google CSV</strong> or <strong>vCard</strong>.</dd>
-              <dt>Your own list in Excel</dt>
-              <dd>Use columns named <strong>Name</strong>, <strong>Phone</strong> and (optionally) <strong>Email</strong>, then <strong>Save As → CSV</strong>.</dd>
-            </dl>
-          </section>
-        </div>
+          {platform === 'paste' ? (
+            <section className="panel paste-box">
+              <label htmlFor="paste" className="panel-title"><NoteIcon size={16} /> Paste names and numbers</label>
+              <textarea id="paste" rows={8} value={pasted} onChange={(e) => setPasted(e.target.value)}
+                placeholder={'Chioma Okafor, 0803 123 4567\nMusa Abdullahi - +234 805 111 2222 - musa@example.com\nNgozi Eze 08029991111'} />
+              <div className="paste-actions">
+                <span className="cell-muted small">{pasted.split('\n').filter((l) => l.trim()).length} lines</span>
+                <button className="btn btn-primary" onClick={readPasted} disabled={!pasted.trim() || !existingKeys}>Check the list</button>
+              </div>
+            </section>
+          ) : (
+            <section
+              className={`panel dropzone ${dragging ? 'dragging' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+            >
+              <span className="empty-icon"><UploadIcon size={26} /></span>
+              <h2>Choose your {guide.name} file</h2>
+              <p className="cell-muted">Expected: <strong>{guide.file}</strong>. Any .vcf, .csv, Telegram .json or .txt list works, and the format is detected for you. You can also drag it here.</p>
+              <button className="btn btn-primary" onClick={() => fileInput.current?.click()} disabled={reading || !existingKeys}>
+                <FileIcon size={18} /> {reading ? 'Reading the file…' : !existingKeys ? 'Getting ready…' : 'Choose file'}
+              </button>
+              <p className="hint">The file is read on your device. Only the contacts you choose are saved to your account.</p>
+              <input ref={fileInput} type="file" accept=".vcf,.vcard,.csv,.json,.txt,text/vcard,text/csv,application/json,text/plain" onChange={onPick} hidden />
+            </section>
+          )}
+        </>
       ) : (
         <section className="panel">
           <div className="import-summary">
@@ -254,8 +338,13 @@ export default function ImportContacts() {
                       />
                     </td>
                     <td>
+                      <span className="cell-name import-person">
+                      {r.name && <Avatar name={r.name} photo={r.photo} size="sm" />}
                       <span className="cell-name-text">
                         <span className="import-name">{r.name || <span className="cell-empty">No name</span>}</span>
+                        {r.customFields?.find((f) => f.label === 'Company') && (
+                          <span className="cell-muted small">{r.customFields.find((f) => f.label === 'Company').value}</span>
+                        )}
                         <span className="cell-sub-phone">{r.phone}</span>
                         <GroupChips groups={r.groups} max={2} />
                         <span className="cell-sub-status">
@@ -263,6 +352,7 @@ export default function ImportContacts() {
                             ? <span className="status status-ready">Ready</span>
                             : <span className={`status ${r.status === 'duplicate' ? 'status-dup' : 'status-bad'}`}>{r.reason}</span>}
                         </span>
+                      </span>
                       </span>
                     </td>
                     <td className="col-phone cell-phone">{r.phone || <span className="cell-empty">None</span>}</td>
@@ -282,7 +372,7 @@ export default function ImportContacts() {
           </div>
 
           <footer className="form-footer import-footer">
-            <button className="btn" onClick={startOver} disabled={importing}>Choose a different file</button>
+            <button className="btn" onClick={startOver} disabled={importing}>{file.format === 'Text list' && file.name === 'Pasted list' ? 'Edit the list' : 'Choose a different file'}</button>
             <button className="btn btn-primary" onClick={runImport} disabled={importing || selected.size === 0}>
               <UploadIcon size={18} />
               {importing ? progress : `Import ${selected.size} ${selected.size === 1 ? 'contact' : 'contacts'}`}

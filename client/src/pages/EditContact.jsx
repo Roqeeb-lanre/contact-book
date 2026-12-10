@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ContactForm from '../components/ContactForm';
-import useMyGroups from '../hooks/useMyGroups';
+import { useMyContacts } from '../hooks/useMyGroups';
 import PageHeader from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { getContact, updateContact, parseError } from '../api/contacts';
@@ -10,7 +10,7 @@ export default function EditContact() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const myGroups = useMyGroups();
+  const { groups: myGroups, contacts: myContacts } = useMyContacts();
   const [contact, setContact] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,7 +60,7 @@ export default function EditContact() {
         submitLabel="Save changes"
         cancelTo={`/contacts/${id}`}
         serverErrors={fieldErrors}
-        groupSuggestions={myGroups}
+        groupSuggestions={myGroups} existingContacts={myContacts} contactId={id}
       />
     </>
   );

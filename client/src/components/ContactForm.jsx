@@ -5,14 +5,20 @@ import TextField from './TextField';
 import PhotoPicker from './PhotoPicker';
 import GroupPicker from './GroupPicker';
 import GroupChips from './GroupChips';
-import { CakeIcon, MailIcon, MapPinIcon, PhoneIcon, StarIcon, UserIcon } from './Icons';
+import CustomFieldsEditor from './CustomFieldsEditor';
+import { AlertIcon, CakeIcon, MailIcon, MapPinIcon, PhoneIcon, SparkIcon, StarIcon, UserIcon } from './Icons';
 import { birthdayInputValue } from '../utils/birthday';
+import { FOLLOW_UP_CHOICES } from '../utils/dates';
+import { PROFILE_COLORS } from '../utils/profile';
+import { suggestGroups } from '../utils/categorize';
+import { findSimilar } from '../utils/duplicateCheck';
+import { useAuth } from '../context/AuthContext';
 
 const PHONE_RE = /^\+?[0-9\s\-()]{7,20}$/;
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-const validate = ({ name, phone, email, birthday, notes }) => {
+const validate = ({ name, phone, email, birthday, notes, customFields }) => {
   const errors = {};
   if (!name.trim()) errors.name = 'Enter a name';
   if (!phone.trim()) errors.phone = 'Enter a phone number';
@@ -20,11 +26,18 @@ const validate = ({ name, phone, email, birthday, notes }) => {
   if (email.trim() && !EMAIL_RE.test(email.trim())) errors.email = 'Enter an email like name@example.com';
   if (birthday && birthday > todayIso()) errors.birthday = "A birthday can't be in the future";
   if (notes.length > 1000) errors.notes = 'Keep notes under 1000 characters';
+  const half = customFields.find((f) => !f.label.trim() !== !f.value.trim());
+  if (half) errors.customFields = half.label.trim() ? `Add a value for “${half.label.trim()}”, or remove it` : 'Give each extra detail a name';
+  const names = customFields.map((f) => f.label.trim().toLowerCase()).filter(Boolean);
+  if (new Set(names).size !== names.length) errors.customFields = 'Each extra detail needs a different name';
   return errors;
 };
 
 // Shared by Add and Edit pages
-export default function ContactForm({ initialValues, onSubmit, submitLabel, cancelTo, serverErrors = {}, groupSuggestions = [] }) {
+export default function ContactForm({
+  initialValues, onSubmit, submitLabel, cancelTo, serverErrors = {}, groupSuggestions = [], existingContacts = [], contactId,
+}) {
+  const { user } = useAuth();
   const [values, setValues] = useState({
     name: initialValues?.name || '',
     phone: initialValues?.phone || '',
@@ -35,6 +48,9 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
     photo: initialValues?.photo || '',
     groups: initialValues?.groups || [],
     favorite: initialValues?.favorite || false,
+    customFields: (initialValues?.customFields || []).map(({ label, value }) => ({ label, value })),
+    profileColor: initialValues?.profileColor || '',
+    followUpEvery: initialValues?.followUpEvery || 0,
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -63,11 +79,21 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
         photo: values.photo,
         groups: values.groups,
         favorite: values.favorite,
+        customFields: values.customFields
+          .map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
+          .filter((f) => f.label && f.value),
+        profileColor: values.profileColor,
+        followUpEvery: Number(values.followUpEvery),
       });
     } finally {
       setSubmitting(false);
     }
   };
+
+  // "You already have ..." while typing
+  const similar = findSimilar(values, existingContacts, contactId);
+  // Groups worth adding, from notes, email, extra details and surname
+  const smartGroups = suggestGroups({ ...values }, { userName: user?.name });
 
   return (
     <form className="form-layout" onSubmit={handleSubmit} noValidate>
@@ -98,6 +124,19 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
               value={values.email} onChange={handleChange} error={allErrors.email} autoComplete="off" />
             <TextField id="address" label="Address" hint="optional" icon={MapPinIcon} placeholder="12 Allen Avenue, Ikeja, Lagos"
               value={values.address} onChange={handleChange} error={allErrors.address} maxLength={200} autoComplete="off" />
+            {similar.length > 0 && (
+              <div className="dup-warning" role="status">
+                <AlertIcon size={16} />
+                <div>
+                  {similar.map(({ contact, reason }) => (
+                    <p key={contact._id}>
+                      You already have <Link to={`/contacts/${contact._id}`} target="_blank">{contact.name}</Link>, who {reason}.
+                    </p>
+                  ))}
+                  <p className="small">You can still save; you can merge duplicates later from <Link to="/contacts/duplicates">Duplicates</Link>.</p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -116,6 +155,46 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
               <span className="field-label">Groups <span className="hint">up to 5</span></span>
               <GroupPicker value={values.groups} onChange={(g) => set('groups', g)} extraSuggestions={groupSuggestions} />
               {allErrors.groups && <p className="error-text">{allErrors.groups}</p>}
+              {smartGroups.length > 0 && values.groups.length < 5 && (
+                <div className="smart-groups">
+                  <SparkIcon size={14} />
+                  <span>Suggested:</span>
+                  {smartGroups.map((sg) => (
+                    <button type="button" key={sg.group} className="chip chip-pick" title={sg.reason}
+                      onClick={() => set('groups', [...values.groups, sg.group].slice(0, 5))}>
+                      + {sg.group} <span className="chip-why">· {sg.reason}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="followUpEvery">Keep in touch <span className="hint">we'll suggest when to reach out</span></label>
+              <select id="followUpEvery" className="select" value={values.followUpEvery} onChange={(e) => set('followUpEvery', Number(e.target.value))}>
+                {FOLLOW_UP_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="form-section">
+          <div className="form-section-text">
+            <h3 className="panel-title">Customise profile</h3>
+            <p className="cell-muted">Add the details that matter to you, like company, Instagram or how you met, and pick a colour for their card.</p>
+          </div>
+          <div className="form-fields">
+            <CustomFieldsEditor value={values.customFields} onChange={(v) => set('customFields', v)} error={allErrors.customFields} />
+            <div className="field">
+              <span className="field-label">Card colour</span>
+              <div className="color-picks" role="radiogroup" aria-label="Card colour">
+                <button type="button" role="radio" aria-checked={!values.profileColor} className={`color-pick swatch-default ${!values.profileColor ? 'on' : ''}`}
+                  onClick={() => set('profileColor', '')} title="Automatic"><span className="sr-only">Automatic</span></button>
+                {PROFILE_COLORS.map((c) => (
+                  <button type="button" key={c.value} role="radio" aria-checked={values.profileColor === c.value}
+                    className={`color-pick swatch-${c.value} ${values.profileColor === c.value ? 'on' : ''}`}
+                    onClick={() => set('profileColor', c.value)} title={c.label}><span className="sr-only">{c.label}</span></button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -144,7 +223,8 @@ export default function ContactForm({ initialValues, onSubmit, submitLabel, canc
         </footer>
       </section>
 
-      <aside className="panel preview-card" aria-label="Preview">
+      <aside className={`panel preview-card ${values.profileColor ? `cover-${values.profileColor}` : 'cover-default'}`} aria-label="Preview">
+        <div className="profile-cover" aria-hidden="true" />
         <p className="preview-label">Preview</p>
         <Avatar name={values.name || '?'} photo={values.photo} size="lg" />
         <p className="preview-name">

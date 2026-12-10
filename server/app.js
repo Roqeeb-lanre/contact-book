@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const authRoutes = require('./routes/authRoutes');
 const contactRoutes = require('./routes/contactRoutes');
+const insightsRoutes = require('./routes/insightsRoutes');
 const { notFoundRoute, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -22,6 +23,7 @@ app.get('/', (req, res) => res.json({ message: 'Contactly API is running' }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/contacts', contactRoutes);
+app.use('/api', insightsRoutes); // /api/insights and /api/reminders
 
 app.use(notFoundRoute);
 app.use(errorHandler);

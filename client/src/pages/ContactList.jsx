@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import ContactTable from '../components/ContactTable';
 import ConfirmDialog from '../components/ConfirmDialog';
+import ColumnPicker, { useColumns } from '../components/ColumnPicker';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import {
-  CakeIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SearchIcon, StarIcon, UploadIcon, UsersIcon, XIcon,
+  BellIcon, CakeIcon, ChevronLeftIcon, ChevronRightIcon, MergeIcon, PlusIcon, SearchIcon, SparkIcon, StarIcon, UploadIcon, UsersIcon, XIcon,
 } from '../components/Icons';
 import { toneFor } from '../components/GroupChips';
-import { getContacts, deleteContact, setFavorite, parseError } from '../api/contacts';
+import { getContacts, getDuplicates, getAgenda, deleteContact, setFavorite, parseError } from '../api/contacts';
 import { isBirthdayThisMonth, daysUntilBirthday } from '../utils/birthday';
+import { smartSearch, SEARCH_EXAMPLES } from '../utils/smartSearch';
+import { suggestForAll } from '../utils/categorize';
 
 const PAGE_SIZE = 10;
 const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
@@ -24,7 +27,8 @@ export default function ContactList() {
   const { user } = useAuth();
   const toast = useToast();
   const [contacts, setContacts] = useState([]);
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get('q') || '');
   const [letter, setLetter] = useState('');
   const [view, setView] = useState('all'); // 'all', 'favorites', or 'group:<name>'
   const [page, setPage] = useState(1);
@@ -33,27 +37,27 @@ export default function ContactList() {
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Fetch contacts; wait 300 ms after the user stops typing before searching
+  const [columns, setColumns] = useColumns();
+  const [tips, setTips] = useState({ duplicates: 0, attention: 0 });
+
+  // Load every contact once; searching then happens instantly in the browser
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const data = await getContacts(search.trim());
-        if (!cancelled) {
-          setContacts(data);
-          setError('');
-        }
-      } catch (err) {
-        if (!cancelled) setError(parseError(err).message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }, search ? 300 : 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [search]);
+    getContacts()
+      .then((data) => { if (!cancelled) { setContacts(data); setError(''); } })
+      .catch((err) => { if (!cancelled) setError(parseError(err).message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    // Smart tips: possible duplicates and what needs attention today
+    Promise.allSettled([getDuplicates(), getAgenda()]).then(([d, a]) => {
+      if (cancelled) return;
+      setTips({
+        duplicates: d.status === 'fulfilled' ? d.value.count : 0,
+        attention: a.status === 'fulfilled' ? a.value.counts.attention + a.value.counts.suggestions : 0,
+        due: a.status === 'fulfilled' ? a.value.counts.attention : 0,
+      });
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // Go back to page 1 whenever the filters change
   useEffect(() => setPage(1), [search, letter, view]);
@@ -79,6 +83,11 @@ export default function ContactList() {
     return Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
   }, [contacts]);
 
+  // Smart search: understands "friends in lagos", "birthdays in march", typos...
+  const searched = useMemo(() => smartSearch(contacts, search, { groups }), [contacts, search, groups]);
+  const sortable = searched.results;
+  const toSort = useMemo(() => suggestForAll(contacts, { userName: user.name }).length, [contacts, user.name]);
+
   // If a filtered group disappears (e.g. its last contact deleted), go back to All
   useEffect(() => {
     if (view.startsWith('group:') && !groups.includes(view.slice(6))) setView('all');
@@ -102,8 +111,8 @@ export default function ContactList() {
     (view === 'favorites' && c.favorite) ||
     (view.startsWith('group:') && (c.groups || []).includes(view.slice(6)));
   // Letters that have contacts in the current view (the others are greyed out)
-  const present = new Set(contacts.filter(inView).map((c) => letterOf(c.name)));
-  const filtered = contacts.filter((c) => inView(c) && (!letter || letterOf(c.name) === letter));
+  const present = new Set(sortable.filter(inView).map((c) => letterOf(c.name)));
+  const filtered = sortable.filter((c) => inView(c) && (!letter || letterOf(c.name) === letter));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -170,6 +179,29 @@ export default function ContactList() {
         </section>
       )}
 
+      {!search.trim() && !loading && (tips.duplicates > 0 || toSort > 0 || tips.attention > 0) && (
+        <section className="tips" aria-label="Smart tips">
+          {tips.attention > 0 && (
+            <Link to="/reminders" className="tip">
+              <span className="tip-icon tip-amber"><BellIcon size={16} /></span>
+              <span><strong>{tips.due > 0 ? `${tips.due} due today` : 'Follow-ups'}</strong> {tips.due > 0 ? 'reminders and birthdays' : `${tips.attention} people to reach out to`}</span>
+            </Link>
+          )}
+          {tips.duplicates > 0 && (
+            <Link to="/contacts/duplicates" className="tip">
+              <span className="tip-icon tip-rose"><MergeIcon size={16} /></span>
+              <span><strong>{tips.duplicates} possible {tips.duplicates === 1 ? 'duplicate' : 'duplicates'}</strong> review and merge</span>
+            </Link>
+          )}
+          {toSort > 0 && (
+            <Link to="/contacts/organise" className="tip">
+              <span className="tip-icon tip-blue"><SparkIcon size={16} /></span>
+              <span><strong>{toSort} {toSort === 1 ? 'contact' : 'contacts'}</strong> can be sorted into groups</span>
+            </Link>
+          )}
+        </section>
+      )}
+
       {error && <p className="alert">{error}</p>}
 
       <section className="panel">
@@ -178,10 +210,10 @@ export default function ContactList() {
             <SearchIcon size={18} className="search-icon" />
             <input
               type="search"
-              placeholder="Search contacts by name"
+              placeholder="Search by name, or try “friends in Lagos”"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search contacts by name"
+              aria-label="Search contacts"
             />
             {search && (
               <button type="button" className="search-clear" onClick={() => setSearch('')} aria-label="Clear search">
@@ -189,6 +221,25 @@ export default function ContactList() {
               </button>
             )}
           </div>
+          {search.trim() ? (
+            (searched.smart || searched.fuzzy) && (
+              <p className="search-understood" aria-live="polite">
+                <SparkIcon size={14} />
+                <span>Showing</span>
+                {searched.filters.map((f) => <span key={f} className="chip chip-understood">{f}</span>)}
+                {searched.words.length > 0 && <span className="chip chip-understood">“{searched.words.join(' ')}”</span>}
+                {searched.fuzzy && <span className="cell-muted small">including close spellings</span>}
+              </p>
+            )
+          ) : (
+            <p className="search-examples">
+              <span className="cell-muted small">Try:</span>
+              {SEARCH_EXAMPLES.slice(0, 4).map((ex) => (
+                <button type="button" key={ex} className="chip chip-pick" onClick={() => setSearch(ex)}>{ex}</button>
+              ))}
+            </p>
+          )}
+          <div className="toolbar-row">
           <div className="views" role="group" aria-label="Show">
             <button className={view === 'all' ? 'active' : ''} onClick={() => setView('all')}>All</button>
             <button className={view === 'favorites' ? 'active' : ''} onClick={() => setView('favorites')}>
@@ -199,6 +250,8 @@ export default function ContactList() {
                 {g}
               </button>
             ))}
+          </div>
+          <ColumnPicker columns={columns} onChange={setColumns} />
           </div>
           <div className="letters" role="group" aria-label="Filter by first letter">
             <button className={!letter ? 'active' : ''} onClick={() => setLetter('')}>All</button>
@@ -245,7 +298,7 @@ export default function ContactList() {
           </div>
         ) : (
           <>
-            <ContactTable contacts={visible} query={search.trim()} onDelete={setToDelete} onToggleFavorite={toggleFavorite} />
+            <ContactTable contacts={visible} columns={columns} query={searched.smart ? '' : searched.words[0] || ''} onDelete={setToDelete} onToggleFavorite={toggleFavorite} />
             <footer className="pager">
               <span className="cell-muted">Showing {from}–{to} of {filtered.length}</span>
               <div className="pager-buttons">

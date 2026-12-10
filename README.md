@@ -18,11 +18,19 @@
 - **Favourites:** star the people you contact most and filter to show only them.
 - **Groups:** tag contacts as Family, Work, School, Church, Mosque or your own labels, and filter by group.
 - **Birthdays:** see how many fall this month, whose is next, and the age they turn.
-- **Import contacts** from a phone or Google export (.vcf or .csv): preview, skip duplicates, add hundreds at once.
+- **Multi-platform import:** Android, Samsung, iPhone, iCloud, Google, Outlook, Yahoo, Telegram, Excel/Sheets or a pasted list. The format is detected automatically; photos, companies and job titles come along; you preview everything and duplicates are skipped.
+- **Smart search:** type everyday phrases like “friends in Lagos”, “birthdays in March”, “favourites with no email”, “haven't talked to in 2 months” or “MTN numbers”. Small typos still find the right person (“chiomma” finds Chioma). It runs in the browser, so it's instant and free.
+- **Smart duplicate detection:** finds contacts with the same number (0803… and +234 803… match), the same email, the same name in a different order or with a title (“Dr. Tunde Bakare” / “Bakare Tunde”), or a small typo. Merge them in one click without losing anything, or mark them as different people. You are also warned while typing a new contact.
+- **Intelligent categorisation:** reads notes, email addresses, extra details and surnames and suggests groups (“choir member” → Church, “plumber” → Services, a company email → Work, your surname → Family). Accept one at a time or apply them all at once.
+- **Relationship history:** log calls, messages, meetings, emails and notes on a timeline, and see when you last spoke to anyone.
+- **Smart reminders:** one-off or repeating (weekly, monthly, yearly) reminders per contact, with snooze. A badge in the navbar shows what's due today, and a Reminders page lists overdue items, today's items and birthdays in the next two weeks (with a one-tap WhatsApp birthday wish).
+- **Follow-up suggestions:** set “keep in touch every 2 weeks / month / ...” on a contact and Contactly tells you when it's time. It also flags favourites you haven't contacted, people you used to talk to often who have gone quiet, and new contacts to say hello to.
+- **QR code sharing:** show a contact as a QR code; scanning it with a phone camera offers “Add to contacts”. You can also download the card (.vcf), share it, or copy the details.
+- **Analytics dashboard (Insights):** contacts added per month, calls/messages per month, groups, cities, mobile networks (MTN, Airtel, Glo, 9mobile), birthdays by month, most-contacted people, profile completeness and missing details. Click a bar to see those contacts.
+- **Customisable profiles:** add your own fields (Company, Job title, Instagram, WhatsApp, Website, How we met...), pick a colour for the contact's card, and choose which columns show in your list.
 - **View all contacts** in a table, sorted A–Z, with an A–Z filter and pages of 10.
-- **Contact details** page with call, email and copy buttons.
+- **Contact details** page with call, WhatsApp, email, share and copy buttons.
 - **Edit** and **delete** contacts (delete asks for confirmation first).
-- **Search by name:** case-insensitive, and the list updates as you type.
 - **Dark mode:** a light/dark toggle that remembers your choice and follows your device setting by default.
 - **Works on phones:** layouts adapt from desktop down to small screens.
 - **Validation** on both the frontend (instant feedback) and the backend (the real protection).
@@ -79,7 +87,11 @@ The website never talks to the database directly. Every request goes through the
 | `/login`             | Logged-out visitors | Log in |
 | `/contacts`          | Logged-in users     | Your contacts: search, A–Z filter, pages |
 | `/contacts/new`      | Logged-in users     | Add a contact |
-| `/contacts/import`   | Logged-in users     | Import contacts from a .vcf or .csv file |
+| `/contacts/import`   | Logged-in users     | Import from any platform, a file or a pasted list |
+| `/contacts/duplicates` | Logged-in users   | Review and merge duplicate contacts |
+| `/contacts/organise` | Logged-in users     | Accept suggested groups for many contacts at once |
+| `/reminders`         | Logged-in users     | Reminders, upcoming birthdays and follow-up suggestions |
+| `/insights`          | Logged-in users     | Analytics dashboard |
 | `/contacts/:id`      | Logged-in users     | One contact's details |
 | `/contacts/:id/edit` | Logged-in users     | Edit a contact |
 
@@ -98,6 +110,18 @@ The website never talks to the database directly. Every request goes through the
 | DELETE | `/api/contacts/:id`        | Delete a contact |
 | PATCH  | `/api/contacts/:id/favorite` | Star or unstar a contact (`{ "favorite": true }`) |
 | POST   | `/api/contacts/import`     | Add up to 1,000 contacts at once; skips duplicates by phone number |
+| GET    | `/api/contacts/duplicates` | Groups of contacts that look like the same person |
+| POST   | `/api/contacts/duplicates/dismiss` | Mark contacts as different people |
+| POST   | `/api/contacts/merge`      | Merge duplicates into one contact |
+| POST   | `/api/contacts/bulk-groups` | Add suggested groups to many contacts |
+| POST   | `/api/contacts/:id/interactions` | Log a call, message, meeting, email or note |
+| DELETE | `/api/contacts/:id/interactions/:entryId` | Remove a history entry |
+| POST   | `/api/contacts/:id/reminders` | Add a reminder |
+| PATCH  | `/api/contacts/:id/reminders/:reminderId` | Mark done (repeating ones move to the next date), snooze or edit |
+| DELETE | `/api/contacts/:id/reminders/:reminderId` | Delete a reminder |
+| POST   | `/api/contacts/:id/follow-up/snooze` | Hide follow-up suggestions for a contact for a while |
+| GET    | `/api/reminders`           | Reminders due, upcoming birthdays and follow-up suggestions |
+| GET    | `/api/insights`            | Numbers for the analytics dashboard |
 
 All contact endpoints require an `Authorization: Bearer <token>` header and only ever return the logged-in user's contacts. See [`server/README.md`](server/README.md) for request and response details.
 
@@ -154,9 +178,10 @@ Pushing to the `main` branch on GitHub redeploys both Render and Vercel automati
 contact-book/
 ├── server/                     Express + Mongoose API
 │   ├── config/db.js            MongoDB connection
-│   ├── models/                 User.js (hashed passwords), Contact.js (each has an owner)
-│   ├── controllers/            authController.js, contactController.js
-│   ├── routes/                 authRoutes.js, contactRoutes.js
+│   ├── models/                 User.js (hashed passwords), Contact.js (owner, history, reminders, extra fields)
+│   ├── controllers/            authController.js, contactController.js, insightsController.js
+│   ├── routes/                 authRoutes.js, contactRoutes.js, insightsRoutes.js
+│   ├── utils/                  duplicates.js (duplicate finder), insights.js (analytics, reminders, follow-ups)
 │   ├── middleware/             auth.js (checks the JWT), validation, error handling
 │   ├── seed.js                 adds 50 test contacts
 │   ├── app.js
@@ -165,8 +190,10 @@ contact-book/
 │   └── src/
 │       ├── api/                client.js (adds the token), auth.js, contacts.js
 │       ├── context/            AuthContext.jsx (who is logged in)
-│       ├── components/         SiteHeader, SiteFooter, ThemeToggle, ContactTable, ContactForm, ...
-│       └── pages/              Home, Login, Register, ContactList, ContactDetails, AddContact, EditContact
+│       ├── components/         SiteHeader, ContactTable, ContactForm, HistoryPanel, RemindersPanel, QrShareDialog, Charts, ...
+│       ├── utils/              smartSearch.js, categorize.js, importParsers.js, vcard.js, ...
+│       └── pages/              Home, ContactList, ContactDetails, Add/EditContact, ImportContacts,
+│                               Duplicates, Organise, Reminders, Insights, Login, Register
 └── docs/screenshots/
 ```
 

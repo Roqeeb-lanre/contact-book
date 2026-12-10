@@ -42,3 +42,29 @@ export async function resizePhoto(file) {
 
   return canvas.toDataURL('image/jpeg', 0.82);
 }
+
+// Same as resizePhoto, for a picture that came inside a contacts file (a data URL).
+// Returns '' if the picture can't be read, so one bad photo never stops an import.
+export async function resizeDataUrl(dataUrl, size = 160) {
+  if (!/^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(dataUrl || '')) return '';
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = dataUrl;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) return '';
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return '';
+  }
+}
